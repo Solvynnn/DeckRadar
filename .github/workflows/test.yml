@@ -1,0 +1,48 @@
+name: Simulator test
+on:
+  push:
+permissions:
+  contents: write
+jobs:
+  sim:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - run: brew install xcodegen && xcodegen generate
+      - name: Build and launch
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k,v in sorted(d.items()) if 'iOS' in k for x in v if 'iPhone' in x['name']][-1])")
+          echo "UDID=$UDID" >> $GITHUB_ENV
+          xcodebuild build -quiet -project DeckRadar.xcodeproj -scheme DeckRadar -destination "id=$UDID" -derivedDataPath sim CODE_SIGNING_ALLOWED=NO
+          xcrun simctl boot $UDID || true
+          xcrun simctl bootstatus $UDID -b
+          xcrun simctl install $UDID sim/Build/Products/Debug-iphonesimulator/DeckRadar.app
+          xcrun simctl launch $UDID app.deckradar.ios
+          sleep 25
+      - name: Send battle frames
+        run: |
+          git clone -q --depth 1 https://github.com/Macle57/royaleAssist /tmp/ra
+          python3 -m venv /tmp/v && /tmp/v/bin/pip -q install pillow
+          mkdir shots && xcrun simctl io $UDID screenshot shots/0.png
+          cat > /tmp/send.py <<'P'
+          import socket,struct,time,io,sys
+          from PIL import Image
+          im=Image.open(sys.argv[1]).convert('RGB');w=im.width
+          b=io.BytesIO();im.crop((0,0,w,int(w*.4))).save(b,'JPEG',quality=90);d=b.getvalue()
+          s=socket.create_connection(('127.0.0.1',47811),10)
+          for _ in range(20): s.sendall(struct.pack('>I',len(d))+d);time.sleep(1)
+          P
+          S=/tmp/ra/samples
+          /tmp/v/bin/python /tmp/send.py $S/08-daniel-fullscreen.jpg
+          xcrun simctl io $UDID screenshot shots/1.png
+          sleep 9
+          /tmp/v/bin/python /tmp/send.py $S/corpus/items/N72Rk5OG-2Q_65.jpg
+          xcrun simctl io $UDID screenshot shots/2.png
+          xcrun simctl spawn $UDID launchctl list | grep deckradar
+      - name: Save screenshots to a side branch
+        if: always()
+        run: |
+          mkdir -p /tmp/o && cp shots/*.png /tmp/o/
+          cd /tmp/o && git init -q -b test-shots && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Test screenshots"
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} test-shots

@@ -3,14 +3,14 @@ on:
   push:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   ipa:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-26-intel]
+        os: [macos-15-intel]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
@@ -31,3 +31,9 @@ jobs:
         with:
           name: DeckRadar-${{ matrix.os }}
           path: DeckRadar.ipa
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=build-${{ github.run_number }}
+          gh release create $TAG DeckRadar.ipa --prerelease --target $GITHUB_SHA --title "Deck Radar $TAG" --notes "Unsigned IPA, install with Sideloadly."
