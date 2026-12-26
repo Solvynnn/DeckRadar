@@ -1,0 +1,29 @@
+name: Build IPA
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build -project DeckRadar.xcodeproj -scheme DeckRadar -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath out CODE_SIGNING_ALLOWED=NO
+      - name: Pack IPA
+        run: |
+          mkdir Payload
+          cp -R out/Build/Products/Release-iphoneos/DeckRadar.app Payload/
+          test -d Payload/DeckRadar.app/PlugIns/DeckRadarBroadcast.appex
+          zip -qry DeckRadar.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeckRadar
+          path: DeckRadar.ipa
