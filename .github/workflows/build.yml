@@ -6,7 +6,11 @@ permissions:
   contents: read
 jobs:
   ipa:
-    runs-on: macos-26
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-latest]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
@@ -25,5 +29,5 @@ jobs:
           zip -qry DeckRadar.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: DeckRadar
+          name: DeckRadar-${{ matrix.os }}
           path: DeckRadar.ipa
