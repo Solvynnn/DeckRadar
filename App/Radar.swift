@@ -19,6 +19,7 @@ final class Radar: ObservableObject {
     private var current: Opponent?
     private var attempts = 0
     private var done = false
+    private var networkFailed = false
     private var lastBattle = Date.distantPast
     private var found: Found?
     private var index = 0
@@ -77,7 +78,7 @@ final class Radar: ObservableObject {
         if let known = current, BattleReader.similarity(known.name, foe.name) < 0.5 { reset() }
         guard !done, search == nil, attempts < 4 else { return }
         // Повторяем поиск, только если текст прочитался по-другому.
-        if attempts > 0, foe == current { return }
+        if attempts > 0, foe == current, !networkFailed { return }
         current = foe
         attempts += 1
         lookUp(foe)
@@ -90,11 +91,18 @@ final class Radar: ObservableObject {
         found = nil
         done = false
         attempts = 0
+        networkFailed = false
         status = "Жду катку"
         pip.show(Picture.message("Deck Radar", "Жду катку"))
     }
 
     private func lookUp(_ foe: Opponent) {
+        guard !savedKey.isEmpty else {
+            status = "Сначала вставь ключ игры"
+            pip.show(Picture.message("Нет ключа", "Вставь его в Deck Radar"))
+            return
+        }
+        networkFailed = false
         status = "Ищу: " + foe.name
         pip.show(Picture.message(foe.name, "Ищу колоду..."))
         let api = ClashApi(key: savedKey)
@@ -112,8 +120,10 @@ final class Radar: ObservableObject {
                 redraw()
             } catch {
                 guard !Task.isCancelled else { return }
-                status = error.localizedDescription
-                pip.show(Picture.message("Не нашёл", error.localizedDescription))
+                networkFailed = error is URLError
+                let text = networkFailed ? "Нет ответа от сервера, пробую ещё" : error.localizedDescription
+                status = text
+                pip.show(Picture.message("Не нашёл", text))
             }
             search = nil
         }

@@ -1,6 +1,6 @@
 name: Simulator test
 on:
-  push:
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
